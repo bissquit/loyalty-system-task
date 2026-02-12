@@ -1,12 +1,18 @@
 package repository
 
-//var (
-//	ErrNotFound         = errors.New("not found")
-//	ErrIDAlreadyExists  = errors.New("ID already exists")
-//	ErrURLAlreadyExists = errors.New("URL already exists")
-//	ErrEmptyID          = errors.New("empty id")
-//	ErrDeleted          = errors.New("deleted")
-//	ErrForbidden        = errors.New("forbidden")
-//)
+import "errors"
 
-type URLRepository interface{}
+var (
+	ErrUserAlreadyExists = errors.New("User already exists")
+)
+
+type User struct {
+	ID           string
+	Login        string
+	PasswordHash string
+}
+
+type LoyaltyRepository interface {
+	CreateUser(login, passwordHash string) (id string, err error)
+	GetUserByLogin(login string) (user User, err error)
+}

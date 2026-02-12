@@ -13,7 +13,7 @@ import (
 	"github.com/bissquit/loyalty-system-task/internal/config"
 	"github.com/bissquit/loyalty-system-task/internal/repository/db"
 	"github.com/bissquit/loyalty-system-task/internal/server"
-	"github.com/bissquit/url-shortener/migrations"
+	"github.com/bissquit/loyalty-system-task/migrations"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -34,7 +34,7 @@ func main() {
 	}
 	defer pool.Close()
 
-	stg := db.NewDBStorage(pool)
+	stg := db.NewDBStorage(pool, logger)
 	srv := server.NewServer(cfg, stg, pool, logger)
 
 	httpSrv := &http.Server{

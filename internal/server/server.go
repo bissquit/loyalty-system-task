@@ -8,23 +8,23 @@ import (
 
 	"github.com/bissquit/loyalty-system-task/internal/auth/jwt"
 	"github.com/bissquit/loyalty-system-task/internal/config"
+	"github.com/bissquit/loyalty-system-task/internal/handler"
 	"github.com/bissquit/loyalty-system-task/internal/logging"
 	"github.com/bissquit/loyalty-system-task/internal/repository"
-
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type Server struct {
 	config  *config.Config
-	storage repository.URLRepository
+	storage repository.LoyaltyRepository
 	router  *chi.Mux
 	DB      *pgxpool.Pool
 	logger  *slog.Logger
 }
 
 func NewServer(config *config.Config,
-	storage repository.URLRepository,
+	storage repository.LoyaltyRepository,
 	db *pgxpool.Pool,
 	logger *slog.Logger) *Server {
 
@@ -43,19 +43,23 @@ func NewServer(config *config.Config,
 func (s *Server) setupRoutes() {
 	secret := []byte("your-secret-key-min-32-chars-long!")
 
-	// add middleware
-	s.router.Use(jwt.JWT(secret))
+	h := handler.NewHandlers(s.storage, s.logger, secret)
+
+	// middlewares
 	s.router.Use(logging.Logger(s.logger))
 
-	//h := handler.NewHandlers(s.storage, s.logger, secret)
-
-	// get
-	//s.router.Get("/", h.Redirect)
-	s.router.Get("/", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/plain")
-		w.Write([]byte("It works!\n"))
-	})
+	// public endpoints
+	s.router.Post("/api/user/register", h.Register)
+	//s.router.Post("/api/user/register", h.Login)
 	s.router.Get("/ping", s.Ping)
+
+	s.router.Group(func(r chi.Router) {
+		r.Use(jwt.JWT(secret))
+		r.Get("/", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "text/plain")
+			w.Write([]byte("It works!\n"))
+		})
+	})
 }
 
 func (s *Server) Ping(w http.ResponseWriter, r *http.Request) {
