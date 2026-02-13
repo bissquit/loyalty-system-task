@@ -3,6 +3,7 @@ package handler
 import (
 	"log"
 	"log/slog"
+	"mime"
 	"net/http"
 
 	"github.com/bissquit/loyalty-system-task/internal/repository"
@@ -25,4 +26,17 @@ func NewHandlers(storage repository.LoyaltyRepository, logger *slog.Logger, jwtS
 func BadRequest(w http.ResponseWriter, message string) {
 	log.Printf("bad request: %s", message)
 	http.Error(w, message, http.StatusBadRequest)
+}
+
+func (h *Handlers) validateContentTypeJSON(w http.ResponseWriter, r *http.Request) bool {
+	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil {
+		BadRequest(w, "wrong Content-Type")
+		return false
+	}
+	if mediaType != "application/json" {
+		BadRequest(w, "Content-Type must be application/json")
+		return false
+	}
+	return true
 }

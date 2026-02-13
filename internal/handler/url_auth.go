@@ -3,7 +3,6 @@ package handler
 import (
 	"encoding/json"
 	"errors"
-	"mime"
 	"net/http"
 
 	"github.com/bissquit/loyalty-system-task/internal/auth/jwt"
@@ -18,14 +17,8 @@ type user struct {
 
 func (h *Handlers) Register(w http.ResponseWriter, r *http.Request) {
 	// check request headers
-	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	defer r.Body.Close()
-	if err != nil {
-		BadRequest(w, "wrong Content-Type")
-		return
-	}
-	if mediaType != "application/json" {
-		BadRequest(w, "Content-Type must be application/json")
+	if !h.validateContentTypeJSON(w, r) {
 		return
 	}
 
@@ -37,11 +30,13 @@ func (h *Handlers) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// fail fast
 	if userItem.Login == "" || userItem.Password == "" {
 		http.Error(w, "login and password required", http.StatusBadRequest)
 		return
 	}
 
+	// get hash
 	passwordHash, err := password.Hash(userItem.Password)
 	if err != nil {
 		h.logger.Error("error while hashing password", "error", err)
@@ -49,6 +44,7 @@ func (h *Handlers) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// create user
 	_, err = h.storage.CreateUser(userItem.Login, passwordHash)
 	if err != nil {
 		if errors.Is(err, repository.ErrUserAlreadyExists) {
@@ -70,8 +66,62 @@ func (h *Handlers) Register(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(map[string]string{"token": token}); err != nil {
 		h.logger.Error("error encoding token", "error", err)
-		// do nothing, headers are already sent
+		// do nothing, 'http.Error()' is useless because headers are already sent
+		return
+	}
+}
+
+func (h *Handlers) Login(w http.ResponseWriter, r *http.Request) {
+	// check request headers
+	defer r.Body.Close()
+	if !h.validateContentTypeJSON(w, r) {
 		return
 	}
 
+	// get login/password
+	var userItem *user
+	if err := json.NewDecoder(r.Body).Decode(&userItem); err != nil {
+		h.logger.Error("decode user error", "err", err)
+		http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
+		return
+	}
+
+	// fail fast
+	if userItem.Login == "" || userItem.Password == "" {
+		http.Error(w, "login and password required", http.StatusBadRequest)
+		return
+	}
+
+	// get user from db with same login
+	var u repository.User
+	u, err := h.storage.GetUserByLogin(userItem.Login)
+	if err != nil {
+		if errors.Is(err, repository.ErrUserNotFound) {
+			http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
+			return
+		}
+		h.logger.Error("get user error", "err", err)
+		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+		return
+	}
+
+	// check hash
+	if !password.CheckHash(userItem.Password, u.PasswordHash) {
+		http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
+		return
+	}
+
+	// generate token
+	token, err := jwt.GenerateToken(userItem.Login, h.jwtSecret)
+	if err != nil {
+		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	if err := json.NewEncoder(w).Encode(map[string]string{"token": token}); err != nil {
+		h.logger.Error("error encoding token", "error", err)
+		// do nothing, 'http.Error()' is useless because headers are already sent
+		return
+	}
 }

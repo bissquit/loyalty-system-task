@@ -50,7 +50,7 @@ func (s *Server) setupRoutes() {
 
 	// public endpoints
 	s.router.Post("/api/user/register", h.Register)
-	//s.router.Post("/api/user/register", h.Login)
+	s.router.Post("/api/user/login", h.Login)
 	s.router.Get("/ping", s.Ping)
 
 	s.router.Group(func(r chi.Router) {
