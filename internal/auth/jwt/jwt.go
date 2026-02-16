@@ -11,13 +11,15 @@ import (
 )
 
 type Claims struct {
-	Login string `json:"login"`
+	UserID string `json:"user_id"`
+	Login  string `json:"login"`
 	jwt.RegisteredClaims
 }
 
-func GenerateToken(login string, secret []byte) (string, error) {
+func GenerateToken(UserID, login string, secret []byte) (string, error) {
 	claims := Claims{
-		Login: login,
+		UserID: UserID,
+		Login:  login,
 		RegisteredClaims: jwt.RegisteredClaims{
 			ExpiresAt: jwt.NewNumericDate(time.Now().Add(24 * time.Hour)),
 			IssuedAt:  jwt.NewNumericDate(time.Now()),
@@ -71,6 +73,7 @@ func JWT(secret []byte) func(http.Handler) http.Handler {
 			}
 
 			ctx := context.WithValue(r.Context(), "login", claims.Login)
+			ctx = context.WithValue(ctx, "user_id", claims.UserID)
 
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})

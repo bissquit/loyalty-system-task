@@ -26,17 +26,17 @@ func NewDBStorage(p *pgxpool.Pool, l *slog.Logger) *PGStorage {
 	}
 }
 
-func (s *PGStorage) CreateUser(login, passwordHash string) (id string, err error) {
+func (s *PGStorage) CreateUser(login, passwordHash string) (userID string, err error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 
 	err = s.pool.QueryRow(ctx,
 		"INSERT INTO users (login, password_hash) VALUES ($1, $2) RETURNING id",
 		login, passwordHash,
-	).Scan(&id)
+	).Scan(&userID)
 
 	if err == nil {
-		return id, nil
+		return userID, nil
 	}
 
 	var pgErr *pgconn.PgError
@@ -67,4 +67,41 @@ func (s *PGStorage) GetUserByLogin(login string) (user repository.User, err erro
 
 	s.logger.Error("get user by login error", "err", err, "login", login)
 	return repository.User{}, err
+}
+
+func (s *PGStorage) CreateOrder(userID, orderNumber string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+
+	_, err := s.pool.Exec(ctx,
+		"INSERT INTO orders (user_id, order_number) VALUES ($1, $2)",
+		userID, orderNumber,
+	)
+
+	if err == nil {
+		return nil // 202
+	}
+
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == pgerrcode.UniqueViolation {
+		var existingUserID string
+		err = s.pool.QueryRow(ctx,
+			"SELECT user_id FROM orders WHERE order_number = $1",
+			orderNumber,
+		).Scan(&existingUserID)
+
+		if err != nil {
+			s.logger.Error("failed to check order owner", "err", err)
+			return err
+		}
+
+		if existingUserID == userID {
+			return repository.ErrOrderAlreadyCreatedByUser // 200
+		} else {
+			return repository.ErrOrderAlreadyCreatedByAnotherUser // 409
+		}
+	}
+
+	s.logger.Error("create order error", "err", err)
+	return err
 }

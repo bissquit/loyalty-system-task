@@ -11,6 +11,7 @@ import (
 )
 
 type user struct {
+	UserID   string `json:"user_id"`
 	Login    string `json:"login"`
 	Password string `json:"password"`
 }
@@ -45,7 +46,8 @@ func (h *Handlers) Register(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// create user
-	_, err = h.storage.CreateUser(userItem.Login, passwordHash)
+	var userID string
+	userID, err = h.storage.CreateUser(userItem.Login, passwordHash)
 	if err != nil {
 		if errors.Is(err, repository.ErrUserAlreadyExists) {
 			http.Error(w, http.StatusText(http.StatusConflict), http.StatusConflict)
@@ -57,7 +59,7 @@ func (h *Handlers) Register(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// generate token
-	token, err := jwt.GenerateToken(userItem.Login, h.jwtSecret)
+	token, err := jwt.GenerateToken(userID, userItem.Login, h.jwtSecret)
 	if err != nil {
 		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
 		return
@@ -112,7 +114,7 @@ func (h *Handlers) Login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// generate token
-	token, err := jwt.GenerateToken(userItem.Login, h.jwtSecret)
+	token, err := jwt.GenerateToken(u.ID, u.Login, h.jwtSecret)
 	if err != nil {
 		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
 		return
